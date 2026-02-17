@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rubicon Stereo Replay</title>
+<style>
+body { margin:0; overflow:hidden; background:black; }
+canvas { display:block; background:#1a1a2e; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<script>
+// ==== CONFIG ====
+const FRAMERATE = 240;
+const FRAME_TIME = 1000 / FRAMERATE;
+
+// ==== CANVAS ====
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// ==== PLAYER ====
+let player = {
+    x: 150,
+    y: 300,
+    width: 40,
+    height: 40,
+    velocityY: 0,
+    grounded: false
+};
+
+const gravity = 0.7;
+const jumpForce = -14;
+const groundY = 300;
+const gameSpeed = 6;
+
+// ==== LOAD YOUR REPLAY JSON HERE ====
+let replayData = null;
+
+// Paste your JSON here:
+fetch("Stereo Madness.gdr.json")
+.then(res => res.json())
+.then(data => {
+    replayData = data;
+    startGame();
+});
+
+let currentFrame = 0;
+let replayIndex = 0;
+
+// ==== SIMPLE LEVEL (PLACEHOLDER OBSTACLES) ====
+let obstacles = [];
+
+function generateBasicLevel() {
+    for (let i = 600; i < 10000; i += 300) {
+        obstacles.push({
+            x: i,
+            y: 350,
+            width: 40,
+            height: 40
+        });
+    }
+}
+
+function jump() {
+    if (player.grounded) {
+        player.velocityY = jumpForce;
+        player.grounded = false;
+    }
+}
+
+function updatePhysics() {
+    player.velocityY += gravity;
+    player.y += player.velocityY;
+
+    if (player.y > groundY) {
+        player.y = groundY;
+        player.velocityY = 0;
+        player.grounded = true;
+    }
+}
+
+function checkReplayInput() {
+    if (!replayData) return;
+
+    let inputs = replayData.inputs;
+
+    while (
+        replayIndex < inputs.length &&
+        inputs[replayIndex].frame === currentFrame
+    ) {
+        if (inputs[replayIndex].down) {
+            jump();
+        }
+        replayIndex++;
+    }
+}
+
+function draw() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // Player
+    ctx.fillStyle = "#00ffff";
+    ctx.fillRect(player.x, player.y, player.width, player.height);
+
+    // Obstacles
+    ctx.fillStyle = "#ff0055";
+    obstacles.forEach(obs => {
+        obs.x -= gameSpeed;
+        ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+
+        // Collision
+        if (
+            player.x < obs.x + obs.width &&
+            player.x + player.width > obs.x &&
+            player.y < obs.y + obs.height &&
+            player.y + player.height > obs.y
+        ) {
+            alert("Replay Died!");
+            running = false;
+        }
+    });
+
+    // Progress
+    ctx.fillStyle = "white";
+    ctx.fillText("Frame: " + currentFrame, 20, 30);
+}
+
+let running = false;
+let lastTime = 0;
+let accumulator = 0;
+
+function gameLoop(timestamp) {
+    if (!running) return;
+
+    if (!lastTime) lastTime = timestamp;
+    let delta = timestamp - lastTime;
+    lastTime = timestamp;
+
+    accumulator += delta;
+
+    while (accumulator >= FRAME_TIME) {
+        checkReplayInput();
+        updatePhysics();
+        currentFrame++;
+        accumulator -= FRAME_TIME;
+    }
+
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+function startGame() {
+    generateBasicLevel();
+    running = true;
+    requestAnimationFrame(gameLoop);
+}
+</script>
+
+</body>
+</html>
